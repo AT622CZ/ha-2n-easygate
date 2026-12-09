@@ -9,6 +9,15 @@
           "baudrate": "Rychlost (brána ji rozpozná sama)",
           "rtscts": "Hardwarové řízení toku RTS/CTS"
         }
+      },
+      "reconfigure": {
+        "title": "Změna sériového portu",
+        "description": "Vyberte převodník, na kterém je brána (např. po přesunu Home Assistantu na nový hardware). Entity i nastavení zůstanou.",
+        "data": {
+          "port": "Sériový port",
+          "baudrate": "Rychlost (brána ji rozpozná sama)",
+          "rtscts": "Hardwarové řízení toku RTS/CTS"
+        }
       }
     },
     "error": {
@@ -17,7 +26,8 @@
       "unknown": "Neočekávaná chyba."
     },
     "abort": {
-      "already_configured": "Tento port je už nastavený."
+      "already_configured": "Tento port je už nastavený.",
+      "reconfigure_successful": "Sériový port byl změněn."
     }
   },
   "options": {

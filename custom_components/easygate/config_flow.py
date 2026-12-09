@@ -8,7 +8,12 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -120,6 +125,65 @@ class EasyGateConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick another serial port, e.g. after moving HA to new hardware."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            port = user_input[CONF_PORT]
+            baudrate = int(user_input[CONF_BAUDRATE])
+            rtscts = user_input[CONF_RTSCTS]
+            if any(
+                e.data.get(CONF_PORT) == port
+                for e in self._async_current_entries()
+                if e.entry_id != entry.entry_id
+            ):
+                return self.async_abort(reason="already_configured")
+            # The running entry holds its own port exclusively; only test a new one.
+            if port != entry.data[CONF_PORT] or entry.state is not ConfigEntryState.LOADED:
+                try:
+                    await self.hass.async_add_executor_job(_test, port, baudrate, rtscts)
+                except EasyGateBusy:
+                    errors["base"] = "busy"
+                except EasyGateError as err:
+                    _LOGGER.warning("EasyGate on %s does not answer: %s", port, err)
+                    errors["base"] = "cannot_connect"
+                except Exception:  # pylint: disable=broad-except
+                    _LOGGER.exception("unexpected error testing %s", port)
+                    errors["base"] = "unknown"
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    unique_id=port,
+                    data_updates={CONF_PORT: port, CONF_BAUDRATE: baudrate, CONF_RTSCTS: rtscts},
+                )
+
+        ports = await self.hass.async_add_executor_job(_list_ports)
+        current = entry.data[CONF_PORT]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_PORT, default=current): SelectSelector(
+                    SelectSelectorConfig(
+                        options=ports if current in ports else [current, *ports],
+                        custom_value=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(
+                    CONF_BAUDRATE,
+                    default=str(entry.data.get(CONF_BAUDRATE, DEFAULT_BAUDRATE)),
+                ): SelectSelector(SelectSelectorConfig(options=[str(b) for b in BAUDRATES])),
+                vol.Required(
+                    CONF_RTSCTS, default=entry.data.get(CONF_RTSCTS, True)
+                ): BooleanSelector(),
+            }
+        )
+        return self.async_show_form(
+            step_id="reconfigure", data_schema=schema, errors=errors
+        )
 
     @staticmethod
     @callback
