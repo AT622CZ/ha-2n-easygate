@@ -312,3 +312,18 @@ def test_join_across_storages(client, modem):
     [message] = at.join_parts(parts)
     assert message.text == "Dobry den, vyuctovani" and not message.incomplete
     assert sorted(message.refs) == [("ME", 3), ("SM", 7)]
+
+
+def test_network_converter_url(monkeypatch):
+    import types
+
+    calls = []
+    mod = types.ModuleType("serial")
+    mod.EIGHTBITS, mod.PARITY_NONE, mod.STOPBITS_ONE = 8, "N", 1
+    mod.Serial = lambda **kw: calls.append(("Serial", kw))
+    mod.serial_for_url = lambda url, **kw: calls.append(("url", url, kw)) or object()
+    monkeypatch.setitem(sys.modules, "serial", mod)
+    at.EasyGateClient("socket://192.168.1.254:10001")._open_serial()
+    kind, url, kw = calls[0]
+    assert (kind, url, kw["baudrate"]) == ("url", "socket://192.168.1.254:10001", 9600)
+    assert "rtscts" not in kw and "exclusive" not in kw

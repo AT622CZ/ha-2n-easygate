@@ -26,6 +26,18 @@ které manuál zakazuje (`AT+IPR=`, `AT+CFUN=`, `AT+CSCS=`, …), integrace odm�
 (delší text se zkrátí), odstranění diakritiky (160 místo 70 znaků). Nastavuje se
 v možnostech integrace.
 
+## Síťový převodník Ethernet/RS-232
+
+Místo USB převodníku lze použít síťový převodník v režimu TCP server (např.
+Papouch GNOME232, výchozí IP 192.168.1.254, datový port 10001). Jako port zadejte
+`socket://IP:port`, např. `socket://192.168.1.254:10001`. Převodníky s RFC 2217
+lze zadat jako `rfc2217://IP:port`.
+
+* Rychlost a formát nastavte v převodníku: 9600 Bd, 8N1, řízení toku CTS/RTS (Flow Control: CTS/RTS).
+* Kabel k zařízení je stejný jako u USB převodníku (převodník má konektor DB-9
+  samec zapojený jako PC).
+* Změnu portu u existující integrace: ⋮ → **Překonfigurovat**.
+
 ## Zapojení
 
 * Brána je zapojená jako modem (DCE): **rovný kabel 1:1**, žádný nulový modem.

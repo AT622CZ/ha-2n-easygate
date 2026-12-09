@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "2N EasyGate",
-        "description": "Serial port of the GSM gateway (straight 1:1 cable, RTS/CTS flow control).",
+        "description": "Serial port of the GSM gateway (straight 1:1 cable, RTS/CTS flow control). Or a network converter: socket://IP:port (e.g. socket://192.168.1.254:10001, set 9600 8N1 and CTS/RTS flow control in the converter).",
         "data": {
           "port": "Serial port",
           "baudrate": "Baud rate (the gateway detects it automatically)",
@@ -12,7 +12,7 @@
       },
       "reconfigure": {
         "title": "Change serial port",
-        "description": "Pick the adapter the gateway is connected to (e.g. after moving Home Assistant to new hardware). Entities and settings are kept.",
+        "description": "Pick the adapter the gateway is connected to (e.g. after moving Home Assistant to new hardware). Entities and settings are kept. Or a network converter: socket://IP:port (e.g. socket://192.168.1.254:10001, set 9600 8N1 and CTS/RTS flow control in the converter).",
         "data": {
           "port": "Serial port",
           "baudrate": "Baud rate (the gateway detects it automatically)",

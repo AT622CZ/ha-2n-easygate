@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "2N EasyGate",
-        "description": "Sériový port GSM brány (rovný kabel 1:1, řízení toku RTS/CTS).",
+        "description": "Sériový port GSM brány (rovný kabel 1:1, řízení toku RTS/CTS). Nebo síťový převodník: socket://IP:port (např. socket://192.168.1.254:10001, v převodníku nastavte 9600 8N1 a řízení toku CTS/RTS).",
         "data": {
           "port": "Sériový port",
           "baudrate": "Rychlost (brána ji rozpozná sama)",
@@ -12,7 +12,7 @@
       },
       "reconfigure": {
         "title": "Změna sériového portu",
-        "description": "Vyberte převodník, na kterém je brána (např. po přesunu Home Assistantu na nový hardware). Entity i nastavení zůstanou.",
+        "description": "Vyberte převodník, na kterém je brána (např. po přesunu Home Assistantu na nový hardware). Entity i nastavení zůstanou. Nebo síťový převodník: socket://IP:port (např. socket://192.168.1.254:10001, v převodníku nastavte 9600 8N1 a řízení toku CTS/RTS).",
         "data": {
           "port": "Sériový port",
           "baudrate": "Rychlost (brána ji rozpozná sama)",

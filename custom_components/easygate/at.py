@@ -68,6 +68,11 @@ _GSM7_INDEX = {ch: i for i, ch in enumerate(GSM7_BASIC) if ch != "\x1b"}
 _GSM7_EXT_INDEX = {ch: code for code, ch in GSM7_EXT.items()}
 
 
+def is_network_port(port: str) -> bool:
+    """socket://host:port or rfc2217://host:port instead of a device path."""
+    return "://" in port
+
+
 def strip_diacritics(text: str) -> str:
     """'Žluťoučký kůň' -> 'Zlutoucky kun' (keeps GSM characters like ä, é)."""
     out = []
@@ -480,6 +485,19 @@ class EasyGateClient:
     def _open_serial(self) -> Any:
         import serial  # pylint: disable=import-outside-toplevel
 
+        if is_network_port(self.port):
+            # Ethernet/RS-232 converter, e.g. socket://192.168.1.254:10001.
+            # RTS/CTS flow control is then done by the converter itself (enable
+            # it there); a raw socket reports CTS as always on.
+            return serial.serial_for_url(
+                self.port,
+                baudrate=self.baudrate,
+                bytesize=serial.EIGHTBITS,
+                parity=serial.PARITY_NONE,
+                stopbits=serial.STOPBITS_ONE,
+                timeout=0.1,
+                write_timeout=2,
+            )
         ser = serial.Serial(
             port=self.port,
             baudrate=self.baudrate,
