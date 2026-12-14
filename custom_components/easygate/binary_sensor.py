@@ -41,12 +41,12 @@ class CommunicationSensor(EasyGateEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.coordinator.last_update_success
+        return self.coordinator.last_update_success and not self.coordinator.degraded
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         # last_ok only while lost: it would otherwise change with every poll.
-        lost = not self.coordinator.last_update_success
+        lost = not self.is_on
         return {
             "port": self.coordinator.client.port,
             "last_ok": self.coordinator.last_ok if lost else None,

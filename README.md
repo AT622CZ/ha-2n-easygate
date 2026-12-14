@@ -61,6 +61,8 @@ Integrace hlásí „v pořádku“ jen tehdy, když brána opravdu odpovídá.
   a ostatní entity na *Nedostupné*. Trvá-li to minutu, přibude hlášení v
   **Nastavení → Opravy** a chybu ukáže i sama integrace. Po obnovení spojení
   vše zmizí samo.
+* Když brána odpovídá jen na část dotazů déle než 2 minuty, senzor přejde také
+  na *Odpojeno* a přibude hlášení v Opravách (integrace přitom běží dál).
 * Během vyzvánění a vytáčení brána mlčí, proto se za provozu toleruje 2 minuty
   ticha. Při načtení integrace se netoleruje nic.
 

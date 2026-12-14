@@ -90,6 +90,8 @@ class EasyGateData:
 class _Poll:
     busy: bool = False
     answered: bool = False
+    complete: bool = False
+    problem: str | None = None
     urcs: list[str] = field(default_factory=list)
     identity: dict[str, str] | None = None
     calls: list[Call] | None = None
@@ -140,6 +142,10 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
         self.link = LinkMonitor(SILENCE_TOLERANCE, LOST_AFTER)
         self.last_ok: datetime | None = None
         self.last_error: str | None = None
+        # Basic queries answered but no poll finished for long: not healthy either.
+        self.full = LinkMonitor(SILENCE_TOLERANCE)
+        self.full.ok()
+        self.degraded = False
         self._last_problem: str | None = None
         self._in_episode = False
         self._episode_ring = False
@@ -188,8 +194,20 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
     def _link_ok(self) -> None:
         self.link.ok()
         self.last_ok = dt_util.utcnow()
-        self.last_error = None
-        ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+
+    @callback
+    def _check_complete(self, res: _Poll) -> None:
+        """Every query must get through now and then, not just the first one."""
+        if res.complete:
+            self.full.ok()
+            self.degraded = False
+            self.last_error = None
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+        elif not self.degraded and not self.full.tolerated():
+            self.degraded = True
+            self.last_error = res.problem
+            _LOGGER.error("EasyGate answers only partly: %s", res.problem)
+            self.report_lost()
 
     @callback
     def _link_failed(self, err: Exception) -> None:
@@ -333,21 +351,25 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
                     res.lists = client.call_lists()
                     res.baseline = True
                     self._need_baseline = False
-                # Last: a real gateway ignores a command that follows these.
                 if now - self._last_status >= STATUS_INTERVAL:
                     dbm, ber = client.signal()
-                    res.status = (dbm, ber, client.registration(), client.operator())
+                    operator = client.operator()
+                    # Always last: the gateway goes deaf for a while after this.
+                    res.status = (dbm, ber, client.registration(), operator)
                     self._last_status = now
                 self._last_problem = None
+                res.complete = True
         except EasyGateCommandError as err:
             # ERROR is an answer too: not a loss of communication.
             if not res.answered:
                 raise
+            res.problem = str(err)
             if str(err) != self._last_problem:
                 self._last_problem = str(err)
                 _LOGGER.warning("the gateway refused a command: %s", err)
         except (EasyGateBusy, EasyGateTimeout) as err:
             _LOGGER.debug("poll interrupted: %s", err)
+            res.problem = str(err)
             # The gateway's CPU owns the module while a call rings or is dialled.
             # That excuse only holds shortly after a real answer, never at setup.
             if not self.link.tolerated():
@@ -372,6 +394,7 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
             ) from err
         if res.answered:
             self._link_ok()
+        self._check_complete(res)
 
         state = self._state
         state.busy = res.busy

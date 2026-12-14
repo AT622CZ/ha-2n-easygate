@@ -109,7 +109,8 @@ def _make(mod, port):
     coordinator = mod.EasyGateCoordinator(hass, entry, client)
     now = [0.0]
     mod.time = types.SimpleNamespace(monotonic=lambda: now[0], sleep=lambda s: None)
-    coordinator.link._clock = lambda: now[0]
+    coordinator.link._clock = coordinator.full._clock = lambda: now[0]
+    coordinator.full.ok()
 
     class FastTime:  # each look at the clock costs a second: timeouts pass at once
         t = 0.0
@@ -144,14 +145,37 @@ def test_one_unanswered_command_is_not_a_loss(coordinator_module):
     port = _Port()
     port.ignored = b"CPMS?"
     coordinator, now = _make(coordinator_module, port)
-    for now[0] in (0, 10, 300, 900):
+    for now[0] in (0, 10, 100):
         assert _run(coordinator._async_update_data()).busy
-    assert not port.closed
+    assert not port.closed and not coordinator.degraded
     coordinator_module.issues.async_create_issue.assert_not_called()
+    # ... but nothing finished for long must not look healthy
+    for now[0] in (200, 300):
+        _run(coordinator._async_update_data())
+    assert coordinator.degraded and "CPMS" in coordinator.last_error
+    coordinator_module.issues.async_create_issue.assert_called_once()
     port.ignored = None
     now[0] += 10
     data = _run(coordinator._async_update_data())
     assert not data.busy and data.sms_capacity == 50
+    assert not coordinator.degraded and coordinator.last_error is None
+
+
+def test_registration_query_is_the_last_of_a_poll(coordinator_module):
+    """After +CREG a real gateway ignores whatever comes next."""
+    port = _Port()
+    sent = []
+    write = port.write
+
+    def deaf_after_creg(data):
+        sent.append(data)
+        if not any(b"CREG" in s for s in sent[:-1]):
+            write(data)
+
+    port.write = deaf_after_creg
+    coordinator, _ = _make(coordinator_module, port)
+    assert not _run(coordinator._async_update_data()).busy
+    assert b"CREG" in sent[-1]
 
 
 def test_refused_command_is_not_a_loss(coordinator_module):
@@ -159,7 +183,7 @@ def test_refused_command_is_not_a_loss(coordinator_module):
     port.refused = b"CPMS?"
     coordinator, _ = _make(coordinator_module, port)
     _run(coordinator._async_update_data())
-    coordinator_module.issues.async_delete_issue.assert_called()
+    coordinator_module.issues.async_create_issue.assert_not_called()
 
 
 def test_loss_while_running_and_recovery(coordinator_module):

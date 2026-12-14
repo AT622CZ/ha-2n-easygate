@@ -42,6 +42,9 @@ _URC_PREFIXES = ("RING", "+CRING", "+CLIP", "+CMTI", "+CDSI", "+CREG:", "^S")
 
 # Pause between commands asked for by Siemens (seconds).
 COMMAND_GAP = 0.1
+# After a +CREG line the gateway's own CPU takes the module over and the next
+# command gets no answer, not even an echo (0.6 s later lost, 4 s later fine).
+REGISTRATION_GAP = 4.0
 
 
 class EasyGateError(Exception):
@@ -485,7 +488,7 @@ class EasyGateClient:
         self._buffer = b""
         self.lock = threading.RLock()
         self.urcs: list[str] = []
-        self._answered_at = 0.0
+        self._ready_at = 0.0  # no command before this time
 
     def _open_serial(self) -> Any:
         import serial  # pylint: disable=import-outside-toplevel
@@ -593,15 +596,19 @@ class EasyGateClient:
             raise EasyGateCommandError(f"{cmd} is forbidden by the EasyGate manual")
         with self.lock:
             self._ensure_open()
-            # The module may miss a command sent right after its last answer.
-            if 0 <= time.monotonic() - self._answered_at < COMMAND_GAP:
-                time.sleep(COMMAND_GAP)
+            self._pause()
             self._stash_pending()
             self._write(cmd.encode("ascii") + b"\r")
             try:
                 return self._collect(cmd, time.monotonic() + timeout)
             finally:
-                self._answered_at = time.monotonic()
+                gap = REGISTRATION_GAP if upper.startswith("AT+CREG") else COMMAND_GAP
+                self._ready_at = time.monotonic() + gap
+
+    def _pause(self) -> None:
+        wait = self._ready_at - time.monotonic()
+        if wait > 0:
+            time.sleep(min(wait, REGISTRATION_GAP))
 
     def _stash_pending(self) -> None:
         """Move leftovers (URCs, tails of aborted answers) out of the way."""
@@ -726,6 +733,7 @@ class EasyGateClient:
     def send_pdu(self, pdu: str, length: int) -> None:
         with self.lock:
             self._ensure_open()
+            self._pause()
             self._stash_pending()
             cmd = f"AT+CMGS={length}"
             self._write(cmd.encode("ascii") + b"\r")

@@ -327,3 +327,24 @@ def test_network_converter_url(monkeypatch):
     kind, url, kw = calls[0]
     assert (kind, url, kw["baudrate"]) == ("url", "socket://192.168.1.254:10001", 9600)
     assert "rtscts" not in kw and "exclusive" not in kw
+
+
+def test_command_after_registration_query_waits(monkeypatch):
+    class Port:
+        in_waiting = 0
+        out = b""
+
+        def write(self, data):
+            self.out += b"OK\r\n"
+
+        def read(self, n):
+            data, self.out = self.out[:n], self.out[n:]
+            return data
+
+    slept = []
+    monkeypatch.setattr(at.time, "sleep", slept.append)
+    client = at.EasyGateClient("/dev/x", serial_factory=Port)
+    client.command("AT+CREG?")
+    assert not slept
+    client.command("AT+CSQ")
+    assert slept and slept[0] > 3.5
