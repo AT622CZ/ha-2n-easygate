@@ -40,6 +40,10 @@ _FINAL_ERRORS = ("ERROR", "+CME ERROR", "+CMS ERROR", "NO CARRIER")
 _URC_PREFIXES = ("RING", "+CRING", "+CLIP", "+CMTI", "+CDSI", "+CREG:", "^S")
 
 
+# Pause between commands asked for by Siemens (seconds).
+COMMAND_GAP = 0.1
+
+
 class EasyGateError(Exception):
     """Communication failed."""
 
@@ -481,6 +485,7 @@ class EasyGateClient:
         self._buffer = b""
         self.lock = threading.RLock()
         self.urcs: list[str] = []
+        self._answered_at = 0.0
 
     def _open_serial(self) -> Any:
         import serial  # pylint: disable=import-outside-toplevel
@@ -588,9 +593,15 @@ class EasyGateClient:
             raise EasyGateCommandError(f"{cmd} is forbidden by the EasyGate manual")
         with self.lock:
             self._ensure_open()
+            # The module may miss a command sent right after its last answer.
+            if 0 <= time.monotonic() - self._answered_at < COMMAND_GAP:
+                time.sleep(COMMAND_GAP)
             self._stash_pending()
             self._write(cmd.encode("ascii") + b"\r")
-            return self._collect(cmd, time.monotonic() + timeout)
+            try:
+                return self._collect(cmd, time.monotonic() + timeout)
+            finally:
+                self._answered_at = time.monotonic()
 
     def _stash_pending(self) -> None:
         """Move leftovers (URCs, tails of aborted answers) out of the way."""

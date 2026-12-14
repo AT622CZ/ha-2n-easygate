@@ -22,6 +22,7 @@ from .at import (
     Call,
     EasyGateBusy,
     EasyGateClient,
+    EasyGateCommandError,
     EasyGateError,
     EasyGateTimeout,
     SmsMessage,
@@ -139,6 +140,7 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
         self.link = LinkMonitor(SILENCE_TOLERANCE, LOST_AFTER)
         self.last_ok: datetime | None = None
         self.last_error: str | None = None
+        self._last_problem: str | None = None
         self._in_episode = False
         self._episode_ring = False
         self._need_baseline = True
@@ -311,12 +313,11 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
                 if not self.identity:
                     res.identity = client.identity()
                 res.calls = client.calls()
+                # The gateway has answered, so the link works whatever comes next.
+                self.link.ok()
+                res.answered = True
                 if res.calls:
                     self._in_episode = True
-                if now - self._last_status >= STATUS_INTERVAL:
-                    dbm, ber = client.signal()
-                    res.status = (dbm, ber, client.registration(), client.operator())
-                    self._last_status = now
                 if self._sms_due or now - self._last_sms >= SMS_INTERVAL:
                     self._collect_sms(res)
                     self._last_sms = now
@@ -332,8 +333,21 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
                     res.lists = client.call_lists()
                     res.baseline = True
                     self._need_baseline = False
-            res.answered = True
-        except (EasyGateBusy, EasyGateTimeout):
+                # Last: a real gateway ignores a command that follows these.
+                if now - self._last_status >= STATUS_INTERVAL:
+                    dbm, ber = client.signal()
+                    res.status = (dbm, ber, client.registration(), client.operator())
+                    self._last_status = now
+                self._last_problem = None
+        except EasyGateCommandError as err:
+            # ERROR is an answer too: not a loss of communication.
+            if not res.answered:
+                raise
+            if str(err) != self._last_problem:
+                self._last_problem = str(err)
+                _LOGGER.warning("the gateway refused a command: %s", err)
+        except (EasyGateBusy, EasyGateTimeout) as err:
+            _LOGGER.debug("poll interrupted: %s", err)
             # The gateway's CPU owns the module while a call rings or is dialled.
             # That excuse only holds shortly after a real answer, never at setup.
             if not self.link.tolerated():

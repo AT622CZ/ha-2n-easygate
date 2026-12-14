@@ -64,6 +64,7 @@ class _Port:
 
     def __init__(self):
         self.alive, self.cts, self.out, self.closed = True, True, b"", 0
+        self.ignored = self.refused = None  # a command without answer / with ERROR
 
     @property
     def in_waiting(self):
@@ -74,7 +75,11 @@ class _Port:
         return data
 
     def write(self, data):
-        if self.alive:
+        if self.ignored and self.ignored in data:
+            return
+        if self.refused and self.refused in data:
+            self.out += b"ERROR\r\n"
+        elif self.alive:
             answer = b'+CPMS: "ME",0,25,"ME",0,25,"MT",0,50\r\n' if b"CPMS?" in data else b""
             self.out += answer + b"OK\r\n"
 
@@ -114,6 +119,10 @@ def _make(mod, port):
             cls.t += 1
             return cls.t
 
+        @staticmethod
+        def sleep(seconds):
+            pass
+
     at.time = FastTime
     return coordinator, now
 
@@ -128,6 +137,29 @@ def test_setup_fails_when_gateway_does_not_answer(coordinator_module, fault):
         _run(coordinator._async_update_data())
     assert err.value.kw["translation_key"] == "no_communication"
     assert port.closed  # the next attempt can open the port again
+
+
+def test_one_unanswered_command_is_not_a_loss(coordinator_module):
+    """Seen on a real gateway: AT+CPMS? stays unanswered, the rest works."""
+    port = _Port()
+    port.ignored = b"CPMS?"
+    coordinator, now = _make(coordinator_module, port)
+    for now[0] in (0, 10, 300, 900):
+        assert _run(coordinator._async_update_data()).busy
+    assert not port.closed
+    coordinator_module.issues.async_create_issue.assert_not_called()
+    port.ignored = None
+    now[0] += 10
+    data = _run(coordinator._async_update_data())
+    assert not data.busy and data.sms_capacity == 50
+
+
+def test_refused_command_is_not_a_loss(coordinator_module):
+    port = _Port()
+    port.refused = b"CPMS?"
+    coordinator, _ = _make(coordinator_module, port)
+    _run(coordinator._async_update_data())
+    coordinator_module.issues.async_delete_issue.assert_called()
 
 
 def test_loss_while_running_and_recovery(coordinator_module):
