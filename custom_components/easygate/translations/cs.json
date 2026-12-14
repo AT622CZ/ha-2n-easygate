@@ -81,5 +81,16 @@
         }
       }
     }
+  },
+  "issues": {
+    "no_communication": {
+      "title": "GSM brána nekomunikuje",
+      "description": "Brána 2N EasyGate neodpovídá na portu {port} ({error}).\n\nZkontrolujte její napájení, kabel (rovný 1:1, na obou koncích zasunutý až na doraz) a USB převodník. Home Assistant to zkouší dál a hlášení zmizí samo, jakmile brána odpoví."
+    }
+  },
+  "exceptions": {
+    "no_communication": {
+      "message": "Brána neodpovídá na portu {port}: {error}"
+    }
   }
 }

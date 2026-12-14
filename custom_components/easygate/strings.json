@@ -81,5 +81,16 @@
         }
       }
     }
+  },
+  "issues": {
+    "no_communication": {
+      "title": "GSM gateway does not communicate",
+      "description": "The 2N EasyGate gateway does not answer on {port} ({error}).\n\nCheck its power, the cable (straight 1:1, pushed fully in at both ends) and the USB adapter. Home Assistant keeps trying; this message disappears once the gateway answers."
+    }
+  },
+  "exceptions": {
+    "no_communication": {
+      "message": "The gateway does not answer on {port}: {error}"
+    }
   }
 }

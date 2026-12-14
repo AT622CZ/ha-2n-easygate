@@ -50,6 +50,35 @@ lze zadat jako `rfc2217://IP:port`.
   číslo a v `/dev/serial/by-id/` se nerozliší. Použijte `/dev/serial/by-path/…`
   (podle USB portu) nebo aspoň jeden převodník s čipem FTDI.
 
+## Kontrola komunikace
+
+Integrace hlásí „v pořádku“ jen tehdy, když brána opravdu odpovídá.
+
+* **Ověření na požádání:** v integraci ⋮ → **Znovu načíst**. Když brána
+  neodpoví, integrace zůstane s chybou a HA to samo zkouší znovu. Totéž bez
+  načítání udělá tlačítko **Ověřit komunikaci** (při neúspěchu skončí chybou).
+* **Ztráta za provozu:** `binary_sensor` **Komunikace** přejde na *Odpojeno*
+  a ostatní entity na *Nedostupné*. Trvá-li to minutu, přibude hlášení v
+  **Nastavení → Opravy** a chybu ukáže i sama integrace. Po obnovení spojení
+  vše zmizí samo.
+* Během vyzvánění a vytáčení brána mlčí, proto se za provozu toleruje 2 minuty
+  ticha. Při načtení integrace se netoleruje nic.
+
+Upozornění na telefon (dokud je integrace v chybě, je senzor *Nedostupné*, proto
+oba stavy; ID entity si upravte podle své instalace):
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.2n_easygate_komunikace
+    to: ["off", "unavailable"]
+    for: "00:02:00"
+actions:
+  - action: notify.mobile_app_telefon
+    data:
+      message: "Brána nekomunikuje!"
+```
+
 ## Test v terminálu
 
 ```bash

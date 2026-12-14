@@ -34,7 +34,9 @@ SMS_INTERVAL = 30
 # Parts of a long SMS may arrive minutes apart; incomplete ones wait this long.
 PART_WAIT = timedelta(hours=1)
 # The module stays silent while a call rings; only this long is an error.
-SILENCE_TOLERANCE = 180
+SILENCE_TOLERANCE = 120
+# Failing this long, the entry is reloaded and shows the error itself.
+LOST_AFTER = 60
 # Every received SMS is appended here (inside /config) before deletion.
 ARCHIVE_FILE = "easygate_sms.txt"
 # How long a send waits for the gateway to unblock the COM port.

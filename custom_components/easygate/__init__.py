@@ -12,8 +12,8 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
 from .at import EasyGateClient, EasyGateError
@@ -28,7 +28,13 @@ from .const import (
 )
 from .coordinator import EasyGateCoordinator, split_recipients
 
-PLATFORMS = [Platform.EVENT, Platform.NOTIFY, Platform.SENSOR]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.EVENT,
+    Platform.NOTIFY,
+    Platform.SENSOR,
+]
 
 type EasyGateConfigEntry = ConfigEntry[EasyGateCoordinator]
 
@@ -103,15 +109,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: EasyGateConfigEntry) -> 
     )
     coordinator = EasyGateCoordinator(hass, entry, client)
     await coordinator.async_load()
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady:
+        # Shown as an error of the integration; HA keeps retrying on its own.
+        coordinator.report_lost()
+        await hass.async_add_executor_job(client.close)  # free the port
+        raise
     entry.runtime_data = coordinator
-    entry.async_on_unload(entry.add_update_listener(_async_reload))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
-
-
-async def _async_reload(hass: HomeAssistant, entry: EasyGateConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: EasyGateConfigEntry) -> bool:
@@ -119,3 +126,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: EasyGateConfigEntry) ->
     if unloaded:
         await hass.async_add_executor_job(entry.runtime_data.client.close)
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Forget the "no communication" issue together with the entry."""
+    ir.async_delete_issue(hass, DOMAIN, f"no_communication_{entry.entry_id}")

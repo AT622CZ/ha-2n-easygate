@@ -13,6 +13,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
+    OptionsFlowWithReload,
 )
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
@@ -191,7 +192,7 @@ class EasyGateConfigFlow(ConfigFlow, domain=DOMAIN):
         return EasyGateOptionsFlow()
 
 
-class EasyGateOptionsFlow(OptionsFlow):
+class EasyGateOptionsFlow(OptionsFlowWithReload):
     """Recipients, SMS limits, polling."""
 
     async def async_step_init(
