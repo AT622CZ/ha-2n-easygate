@@ -348,3 +348,10 @@ def test_command_after_registration_query_waits(monkeypatch):
     assert not slept
     client.command("AT+CSQ")
     assert slept and slept[0] > 3.5
+
+
+def test_sms_survives_storing():
+    when = datetime(2026, 12, 13, 21, 42, tzinfo=timezone(timedelta(hours=1)))
+    sms = at.SmsMessage(None, "+420123456789", "první\ndruhá\ttab", when)
+    assert at.SmsMessage.from_event(sms.as_event()).as_event() == sms.as_event()
+    assert at.SmsMessage.from_archive_line(sms.archive_line()).as_event() == sms.as_event()

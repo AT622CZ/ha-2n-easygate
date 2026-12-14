@@ -158,6 +158,7 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
         self._last_sms_ts: datetime | None = None
         self._since: datetime | None = None
         self._sms_ref = 0
+        self._remembered = self._last_values()
 
     @property
     def signal(self) -> str:
@@ -248,6 +249,7 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
         self._state.sms_sent_today = stored.get("count", 0)
         if ts := stored.get("last_sms_ts"):
             self._last_sms_ts = dt_util.parse_datetime(ts)
+        await self._restore(stored.get("last") or {})
         if ts := stored.get("since"):
             self._since = dt_util.parse_datetime(ts)
         if self._last_sms_ts is None:
@@ -265,8 +267,42 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
                 "count": self._state.sms_sent_today,
                 "last_sms_ts": self._last_sms_ts.isoformat() if self._last_sms_ts else None,
                 "since": self._since.isoformat() if self._since else None,
+                "last": self._last_values(),
             }
         )
+
+    def _last_values(self) -> dict[str, str | dict | None]:
+        """Values the gateway does not keep; they survive a restart of HA."""
+        state = self._state
+        return {
+            "sms": state.last_sms.as_event() if state.last_sms else None,
+            "missed": state.last_missed,
+            "missed_at": state.last_missed_at.isoformat() if state.last_missed_at else None,
+            "caller": state.last_caller,
+        }
+
+    async def _restore(self, last: dict) -> None:
+        state = self._state
+        try:
+            if last.get("sms"):
+                state.last_sms = SmsMessage.from_event(last["sms"])
+            else:
+                state.last_sms = await self.hass.async_add_executor_job(self._last_archived)
+        except (KeyError, TypeError, ValueError) as err:
+            _LOGGER.debug("last SMS not restored: %s", err)
+        state.last_missed = last.get("missed")
+        if when := last.get("missed_at"):
+            state.last_missed_at = dt_util.parse_datetime(when)
+        state.last_caller = last.get("caller")
+        self._remembered = self._last_values()
+
+    def _last_archived(self) -> SmsMessage | None:
+        try:
+            with open(self._archive_path, encoding="utf-8") as file:
+                lines = [line for line in file if line.strip()]
+        except OSError:
+            return None
+        return SmsMessage.from_archive_line(lines[-1]) if lines else None
 
     def _roll_day(self) -> None:
         today = dt_util.now().date().isoformat()
@@ -425,7 +461,13 @@ class EasyGateCoordinator(DataUpdateCoordinator[EasyGateData]):
         if res.lists is not None:
             if res.episode_end:
                 self._handle_episode(res.lists)
+            elif res.baseline and state.last_missed is None:
+                missed = res.lists.get("MC", (0, []))[1]
+                state.last_missed = missed[0] if missed else None  # time unknown
             self._lists = res.lists
+        if (last := self._last_values()) != self._remembered:
+            self._remembered = last
+            await self._save()
         self._roll_day()
         return replace(state, calls=list(state.calls))
 

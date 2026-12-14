@@ -212,3 +212,32 @@ def test_loss_while_running_and_recovery(coordinator_module):
     assert not update().busy
     coordinator_module.issues.async_delete_issue.assert_called_once()
     assert coordinator.last_error is None
+
+
+def test_last_values_survive_a_restart(coordinator_module, tmp_path):
+    first, _ = _make(coordinator_module, _Port())
+    second, _ = _make(coordinator_module, _Port())
+    saved = []
+
+    async def save(data):
+        saved.append(data)
+
+    first._store.async_save = save
+    first._archive_path = second._archive_path = str(tmp_path / "missing.txt")
+    sms = sys.modules["eg_pkg.at"].SmsMessage(None, "123", "ahoj", None)
+    first._state.last_sms, first._state.last_missed = sms, "456"
+    _run(first._async_update_data())
+    _run(first._async_update_data())
+    assert len(saved) == 1  # only written when something changed
+    _run(second._restore(saved[0]["last"]))
+    data = _run(second._async_update_data())
+    assert (data.last_sms.text, data.last_missed) == ("ahoj", "456")
+
+
+def test_last_sms_comes_from_the_archive_once(coordinator_module, tmp_path):
+    coordinator, _ = _make(coordinator_module, _Port())
+    archive = tmp_path / "sms.txt"
+    archive.write_text("?\t111\tprvni\n?\t222\tdruha\n", encoding="utf-8")
+    coordinator._archive_path = str(archive)
+    _run(coordinator._restore({}))
+    assert coordinator._state.last_sms.text == "druha"

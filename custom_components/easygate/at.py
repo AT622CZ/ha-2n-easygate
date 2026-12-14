@@ -300,6 +300,27 @@ class SmsMessage:
             "timestamp": self.timestamp.isoformat() if self.timestamp else None,
         }
 
+    @classmethod
+    def from_event(cls, data: dict[str, Any]) -> SmsMessage:
+        """Inverse of as_event(), for the value remembered over a restart."""
+        when = data.get("timestamp")
+        return cls(
+            index=None,
+            number=data["number"],
+            text=data["text"],
+            timestamp=datetime.fromisoformat(when) if when else None,
+        )
+
+    @classmethod
+    def from_archive_line(cls, line: str) -> SmsMessage:
+        when, number, text = line.rstrip("\r\n").split("\t", 2)
+        return cls(
+            index=None,
+            number=number,
+            text=text.replace("\\n", "\n"),
+            timestamp=None if when == "?" else datetime.fromisoformat(when),
+        )
+
     def archive_line(self) -> str:
         when = self.timestamp.isoformat() if self.timestamp else "?"
         text = self.text.replace("\r", "").replace("\n", "\\n")
